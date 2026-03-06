@@ -1,26 +1,47 @@
 import React, { useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, Alert, ScrollView } from 'react-native';
 
-export default function MenuScreen({ route }) {
+export default function MenuScreen({ route, navigation }) {
   const { courtId } = route.params;
-  const [cart, setCart] = useState([
-    { id: 1, name: 'Special Thali', price: 120 },
-    { id: 2, name: 'Cold Coffee', price: 60 }
+  
+  const [menuItems, setMenuItems] = useState([
+    { id: 1, name: 'Special Thali', price: 120, quantity: 0 },
+    { id: 2, name: 'Cold Coffee', price: 60, quantity: 0 },
+    { id: 3, name: 'Masala Dosa', price: 80, quantity: 0 },
   ]);
 
+  const updateQuantity = (id, action) => {
+    const updated = menuItems.map(item => {
+      if(item.id === id) {
+        return {...item, quantity: action === 'add' ? item.quantity + 1 : Math.max(0, item.quantity - 1)}
+      }
+      return item;
+    });
+    setMenuItems(updated);
+  };
+
+  const calculateTotal = () => {
+    return menuItems.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+  };
+
   const placeOrder = async (orderType) => {
-    const total = cart.reduce((sum, item) => sum + item.price, 0);
+    const total = calculateTotal();
+    const selectedItems = menuItems.filter(item => item.quantity > 0);
+
+    if (selectedItems.length === 0) {
+      Alert.alert("Opps!", "Pehle menu se kuch select kijiye.");
+      return;
+    }
 
     const orderPayload = {
-      student_id: 1001, // Dummy ID
+      student_id: 1001,
       court_number: courtId,
-      items: cart,
+      items: selectedItems,
       total_price: total,
-      order_type: orderType // 'Dine-in' ya 'Parcel'
+      order_type: orderType
     };
 
     try {
-      // ⚠️ Localhost mobile par nahi chalta, apna IP use karein
       const response = await fetch('http://localhost:5000/api/orders', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -30,50 +51,76 @@ export default function MenuScreen({ route }) {
       const result = await response.json();
       
       if (response.ok) {
-        Alert.alert("🎉 Order Placed!", `ID: ${result.id}\nType: ${orderType}\nStatus: ${result.status}`);
+        // Direct navigate karein bina extra alert ke taaki screen stuck na ho
+        navigation.navigate('OrderStatus', { orderId: result.id });
       } else {
-        Alert.alert("❌ Error", "Order nahi ho paya.");
+        Alert.alert("Error", "Server ne mana kar diya.");
       }
     } catch (error) {
       console.error(error);
-      Alert.alert("📡 Network Error", "Server se connection fail!");
+      Alert.alert("Network Error", "Check karein ki server.js chalu hai ya nahi.");
     }
   };
 
   return (
-    <ScrollView style={styles.container}>
-      <Text style={styles.title}>Menu - Court {courtId}</Text>
+    <View style={styles.container}>
+      <Text style={styles.title}>Court {courtId} Menu</Text>
       
-      {cart.map((item) => (
-        <View key={item.id} style={styles.itemRow}>
-          <Text style={styles.itemName}>{item.name}</Text>
-          <Text style={styles.itemPrice}>₹{item.price}</Text>
-        </View>
-      ))}
+      <ScrollView contentContainerStyle={{ paddingBottom: 150 }}>
+        {menuItems.map((item) => (
+          <View key={item.id} style={styles.itemCard}>
+            <View>
+              <Text style={styles.itemName}>{item.name}</Text>
+              <Text style={styles.itemPrice}>₹{item.price}</Text>
+            </View>
+            
+            <View style={styles.qtyContainer}>
+              <TouchableOpacity style={styles.qtyBtn} onPress={() => updateQuantity(item.id, 'remove')}>
+                <Text style={styles.qtyText}>-</Text>
+              </TouchableOpacity>
+              <Text style={styles.qtyNumber}>{item.quantity}</Text>
+              <TouchableOpacity style={styles.qtyBtn} onPress={() => updateQuantity(item.id, 'add')}>
+                <Text style={styles.qtyText}>+</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        ))}
+      </ScrollView>
 
       <View style={styles.footer}>
-        <Text style={styles.total}>Total: ₹180</Text>
-        <TouchableOpacity style={styles.dineInBtn} onPress={() => placeOrder('Dine-in')}>
-          <Text style={styles.btnText}>🍽️ Dine-in</Text>
-        </TouchableOpacity>
-        
-        <TouchableOpacity style={styles.parcelBtn} onPress={() => placeOrder('Parcel')}>
-          <Text style={styles.btnText}>🥡 Parcel</Text>
-        </TouchableOpacity>
+        <Text style={styles.totalText}>Total: ₹{calculateTotal()}</Text>
+        <View style={styles.btnRow}>
+          <TouchableOpacity style={[styles.mainBtn, styles.dineBtn]} onPress={() => placeOrder('Dine-in')}>
+            <Text style={styles.btnLabel}>🍽️ Dine-in</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={[styles.mainBtn, styles.parcelBtn]} onPress={() => placeOrder('Parcel')}>
+            <Text style={styles.btnLabel}>🥡 Parcel</Text>
+          </TouchableOpacity>
+        </View>
       </View>
-    </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, padding: 20, backgroundColor: '#fff' },
-  title: { fontSize: 24, fontWeight: 'bold', marginBottom: 20, color: '#fc8019' },
-  itemRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 15, borderBottomWidth: 1, borderBottomColor: '#eee' },
-  itemName: { fontSize: 18 },
-  itemPrice: { fontSize: 18, fontWeight: 'bold' },
-  footer: { marginTop: 30 },
-  total: { fontSize: 20, fontWeight: 'bold', textAlign: 'right', marginBottom: 20 },
-  dineInBtn: { backgroundColor: '#60b246', padding: 15, borderRadius: 10, alignItems: 'center', marginBottom: 10 },
-  parcelBtn: { backgroundColor: '#fc8019', padding: 15, borderRadius: 10, alignItems: 'center' },
-  btnText: { color: '#fff', fontSize: 18, fontWeight: 'bold' }
+  container: { flex: 1, backgroundColor: '#f8f8f8' },
+  title: { fontSize: 24, fontWeight: 'bold', margin: 20, color: '#333' },
+  itemCard: { 
+    backgroundColor: '#fff', padding: 15, borderRadius: 12, marginHorizontal: 15, marginBottom: 10,
+    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
+    elevation: 3
+  },
+  itemName: { fontSize: 18, fontWeight: '500' },
+  itemPrice: { color: '#666', marginTop: 5 },
+  qtyContainer: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff1e6', borderRadius: 8, padding: 5 },
+  qtyBtn: { backgroundColor: '#fc8019', width: 35, height: 35, borderRadius: 5, justifyContent: 'center', alignItems: 'center' },
+  qtyText: { color: '#fff', fontSize: 24, fontWeight: 'bold' },
+  qtyNumber: { marginHorizontal: 15, fontSize: 18, fontWeight: 'bold' },
+  footer: { position: 'absolute', bottom: 0, left: 0, right: 0, backgroundColor: '#fff', padding: 20, borderTopLeftRadius: 25, borderTopRightRadius: 25, elevation: 20 },
+  totalText: { fontSize: 20, fontWeight: 'bold', textAlign: 'center', marginBottom: 15 },
+  btnRow: { flexDirection: 'row', justifyContent: 'space-between' },
+  mainBtn: { flex: 0.48, padding: 15, borderRadius: 10, alignItems: 'center' },
+  dineBtn: { backgroundColor: '#60b246' },
+  parcelBtn: { backgroundColor: '#fc8019' },
+  btnLabel: { color: '#fff', fontWeight: 'bold', fontSize: 16 }
 });
