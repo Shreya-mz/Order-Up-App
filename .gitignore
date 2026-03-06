@@ -1,0 +1,9 @@
+# Root level ignores
+node_modules/
+.env
+.DS_Store
+
+# Nested ignores (Backup)
+backend/node_modules/
+frontend/node_modules/
+frontend/.expo/
